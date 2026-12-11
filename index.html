@@ -150,6 +150,18 @@
   </div>
 </div>
 
+<!-- ===== MODAL KONFIRMASI ===== -->
+<div class="overlay" id="modalTanya" hidden>
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="judulTanya">
+    <h2 id="judulTanya"></h2>
+    <p id="isiTanya" style="margin:6px 0 0;line-height:1.45"></p>
+    <div class="baris">
+      <button class="btn-abu" id="btnTidak" type="button">Tidak</button>
+      <button class="btn-merah" style="margin-top:0" id="btnYa" type="button">Ya</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" role="status"></div>
 
 <script>
@@ -272,8 +284,8 @@ function teksRH(d){
 
 /* ====== TAMPILAN PANTAUAN ====== */
 function urut(){
-  const kunci = d => tambahHari(d.tgl, -(Number(d.rh)||0));
-  return data.filter(d=>!d.selesai).sort((a,b)=>kunci(a).localeCompare(kunci(b)) || a.tgl.localeCompare(b.tgl));
+  // urut dari sisa hari terdekat (tanggal exp paling awal); sama -> RH lebih besar dulu
+  return data.filter(d=>!d.selesai).sort((a,b)=>a.tgl.localeCompare(b.tgl) || (Number(b.rh)||0)-(Number(a.rh)||0));
 }
 function cocok(d){
   if (filter==="semua") return true;
@@ -325,12 +337,17 @@ function render(){
       </div></div>`;
   }).join("");
   $("daftar").querySelectorAll("[data-selesai]").forEach(b => b.onclick = () => {
-    const it = data.find(x => String(x.id)===b.dataset.selesai); if(it){ it.selesai=true; simpanData(); render(); toast("Ditandai selesai"); }
+    const it = data.find(x => String(x.id)===b.dataset.selesai); if(!it) return;
+    tanya("✔ Sudah ditarik/habis?", `"${it.nama}" akan ditandai selesai dan hilang dari daftar pantauan.`, "Ya, sudah", () => {
+      it.selesai = true; simpanData(); render(); toast("Ditandai selesai");
+    });
   });
   $("daftar").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => bukaEdit(b.dataset.edit));
   $("daftar").querySelectorAll("[data-hapus]").forEach(b => b.onclick = () => {
-    if (!confirm("Hapus data ini?")) return;
-    data = data.filter(x => String(x.id)!==b.dataset.hapus); simpanData(); render();
+    const it = data.find(x => String(x.id)===b.dataset.hapus); if(!it) return;
+    tanya("🗑 Hapus data ini?", `"${it.nama}" akan dihapus permanen dan tidak bisa dikembalikan.`, "Ya, hapus", () => {
+      data = data.filter(x => x !== it); simpanData(); render(); toast("Data dihapus");
+    });
   });
 }
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -374,6 +391,20 @@ $("btnSalin").onclick = async () => {
   try{ await navigator.clipboard.writeText(teks); toast("Laporan disalin"); }
   catch(e){ toast("Gagal menyalin"); }
 };
+
+/* ====== KONFIRMASI YA/TIDAK ====== */
+let aksiYa = null;
+function tanya(judul, isi, labelYa, fungsi){
+  $("judulTanya").textContent = judul;
+  $("isiTanya").textContent = isi;
+  $("btnYa").textContent = labelYa || "Ya";
+  aksiYa = fungsi;
+  $("modalTanya").hidden = false;
+}
+function tutupTanya(){ $("modalTanya").hidden = true; aksiYa = null; }
+$("btnTidak").onclick = tutupTanya;
+$("btnYa").onclick = () => { const f = aksiYa; tutupTanya(); if (f) f(); };
+$("modalTanya").addEventListener("click", e => { if (e.target === $("modalTanya")) tutupTanya(); });
 
 /* ====== EDIT DATA ====== */
 let editId = null;
@@ -424,7 +455,7 @@ $("btnMasuk").onclick = () => {
 $("inNik").addEventListener("keydown", e => { if (e.key==="Enter") $("btnMasuk").click(); });
 $("btnKeluar").onclick = () => {
   try{ localStorage.removeItem("nik_aktif"); }catch(e){}
-  tutupEdit();
+  tutupEdit(); tutupTanya();
   NIK = ""; data = [];
   ["cepat","nama","rak","tgl","qty","rh","noWa"].forEach(i => $(i).value="");
   $("inNik").value = ""; $("inToko").value = "";

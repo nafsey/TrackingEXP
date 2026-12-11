@@ -47,7 +47,7 @@
   .lencana{display:inline-block;font-size:.8rem;font-weight:700;padding:3px 9px;border-radius:99px;margin-top:6px;color:#fff}
   .exp .lencana{background:var(--merah)} .segera .lencana{background:var(--oranye)}
   .pantau .lencana{background:var(--kuning)} .aman .lencana{background:var(--hijau)}
-  .aksi{display:flex;gap:8px;margin-top:10px}
+  .aksi{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   .aksi button{padding:8px 12px;font-size:.85rem}
   .kosong{text-align:center;color:#6b7088;padding:22px 8px}
   .ringkas.dua{grid-template-columns:1fr 1fr}
@@ -62,6 +62,11 @@
   .login .sub{text-align:center;color:#4a4f66;margin:0 0 6px;font-size:.95rem}
   .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--merah-tua);color:#fff;padding:12px 16px;font-weight:700}
   .bar button{background:var(--navy);color:#fff;padding:8px 14px;font-size:.9rem}
+  .overlay{position:fixed;inset:0;background:rgba(20,22,40,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+  .modal{background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px 24px}
+  .modal h2{margin-bottom:4px}
+  .modal .baris{margin-top:16px}
+  .modal .baris button{margin:0}
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}
   #toast.tampil{opacity:1}
 </style>
@@ -123,6 +128,27 @@
 </section>
 
 </div><!-- /app -->
+
+<!-- ===== MODAL EDIT ===== -->
+<div class="overlay" id="modalEdit" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="judulEdit">
+    <h2 id="judulEdit">✏️ Edit Data Expired</h2>
+    <label for="eNama">Nama Produk / PLU:</label>
+    <input id="eNama">
+    <label for="eRak">Nomor Rak / Chiller:</label>
+    <input id="eRak">
+    <label for="eTgl">Tanggal Kadaluarsa (Exp Date):</label>
+    <input id="eTgl" type="date">
+    <label for="eQty">Jumlah Stok (Pcs):</label>
+    <input id="eQty" type="number" inputmode="numeric" min="1">
+    <label for="eRh">RH (hari):</label>
+    <input id="eRh" type="number" inputmode="numeric" min="0">
+    <div class="baris">
+      <button class="btn-abu" id="btnBatalEdit" type="button">Batal</button>
+      <button class="btn-merah" style="margin-top:0" id="btnSimpanEdit" type="button">Simpan Perubahan</button>
+    </div>
+  </div>
+</div>
 
 <div id="toast" role="status"></div>
 
@@ -293,6 +319,7 @@ function render(){
       <span class="lencana">${s.label}</span>
       <div class="rhnote ${rh.k}">${rh.t}</div>
       <div class="aksi">
+        <button type="button" class="btn-abu" data-edit="${d.id}">✏️ Edit</button>
         <button type="button" class="btn-abu" data-selesai="${d.id}">✔ Sudah ditarik/habis</button>
         <button type="button" class="btn-abu" data-hapus="${d.id}">🗑 Hapus</button>
       </div></div>`;
@@ -300,6 +327,7 @@ function render(){
   $("daftar").querySelectorAll("[data-selesai]").forEach(b => b.onclick = () => {
     const it = data.find(x => String(x.id)===b.dataset.selesai); if(it){ it.selesai=true; simpanData(); render(); toast("Ditandai selesai"); }
   });
+  $("daftar").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => bukaEdit(b.dataset.edit));
   $("daftar").querySelectorAll("[data-hapus]").forEach(b => b.onclick = () => {
     if (!confirm("Hapus data ini?")) return;
     data = data.filter(x => String(x.id)!==b.dataset.hapus); simpanData(); render();
@@ -347,6 +375,32 @@ $("btnSalin").onclick = async () => {
   catch(e){ toast("Gagal menyalin"); }
 };
 
+/* ====== EDIT DATA ====== */
+let editId = null;
+function bukaEdit(id){
+  const d = data.find(x => String(x.id)===String(id));
+  if (!d) return;
+  editId = d.id;
+  $("eNama").value = d.nama;
+  $("eRak").value = d.rak==="-" ? "" : d.rak;
+  $("eTgl").value = d.tgl;
+  $("eQty").value = d.qty;
+  $("eRh").value = d.rh || "";
+  $("modalEdit").hidden = false;
+}
+function tutupEdit(){ $("modalEdit").hidden = true; editId = null; }
+$("btnBatalEdit").onclick = tutupEdit;
+$("modalEdit").addEventListener("click", e => { if (e.target === $("modalEdit")) tutupEdit(); });
+$("btnSimpanEdit").onclick = () => {
+  const d = data.find(x => x.id === editId);
+  if (!d){ tutupEdit(); return; }
+  const nama = $("eNama").value.trim(), tgl = $("eTgl").value, qty = Number($("eQty").value);
+  if (!nama || !tgl || !qty){ toast("Nama, tanggal exp, dan jumlah wajib diisi"); return; }
+  d.nama = nama; d.rak = $("eRak").value.trim() || "-"; d.tgl = tgl; d.qty = qty; d.rh = Number($("eRh").value) || 0;
+  simpanData(); render(); tutupEdit();
+  toast("Perubahan tersimpan ✅");
+};
+
 /* ====== LOGIN NIK ====== */
 function mulai(nik, toko){
   NIK = nik; KUNCI = "exp_" + nik;
@@ -370,6 +424,7 @@ $("btnMasuk").onclick = () => {
 $("inNik").addEventListener("keydown", e => { if (e.key==="Enter") $("btnMasuk").click(); });
 $("btnKeluar").onclick = () => {
   try{ localStorage.removeItem("nik_aktif"); }catch(e){}
+  tutupEdit();
   NIK = ""; data = [];
   ["cepat","nama","rak","tgl","qty","rh","noWa"].forEach(i => $(i).value="");
   $("inNik").value = ""; $("inToko").value = "";
